@@ -55,6 +55,40 @@ struct
       val () = Harness.checkBool "fully emptied" (true, T.isEmpty emptied)
       val () = Harness.checkInt "emptied size = 0" (0, T.size emptied)
 
+      val () = Harness.section "split/merge keep drawing fresh priorities"
+      (* Append 1..n one at a time through split and merge. *)
+      fun viaSplit (i, n, acc) =
+        if i > n then acc
+        else
+          let val (l, r) = T.split acc i
+          in viaSplit (i + 1, n, T.merge (l, T.insert r (i, i))) end
+      val big = viaSplit (1, 1000, T.empty seed)
+      val () = Harness.checkInt "1000 split/insert/merge steps: size" (1000, T.size big)
+      val () = Harness.checkBool "1000 split/insert/merge steps: valid" (true, T.valid big)
+      (* fromList of the same keys has height 21; a degenerate tree has 1000. *)
+      val () = Harness.checkBool "1000 split/insert/merge steps: height <= 60"
+                 (true, height big <= 60)
+      val () = Harness.checkInt "1000 split/insert/merge steps: priorities distinct"
+                 (1000, distinctPrios big)
+      (* The same, with the new key going into the left half. *)
+      fun viaLeft (i, n, acc) =
+        if i > n then acc
+        else
+          let val (l, r) = T.split acc i
+          in viaLeft (i + 1, n, T.merge (T.insert l (i, i), r)) end
+      val () = Harness.checkInt "inserting into the left half: priorities distinct"
+                 (1000, distinctPrios (viaLeft (1, 1000, T.empty seed)))
+      (* Inserting into both halves of one split. *)
+      val (hl, hr) = T.split (ofKeys seed [10, 90]) 50
+      val () = Harness.checkInt "inserts into both halves: priorities distinct"
+                 (4, distinctPrios (T.merge (T.insert hl (20, 20), T.insert hr (80, 80))))
+      (* A draw made in the right operand is not repeated after the merge. *)
+      val m1 = T.insert (T.merge (T.empty seed, T.insert (T.empty seed) (2, 2))) (1, 1)
+      val () = Harness.checkInt "merge does not replay the right operand's draw"
+                 (2, distinctPrios m1)
+      val () = Harness.checkString "merge(split) = t after merge-then-insert"
+                 (T.fingerprint m1, T.fingerprint (T.merge (T.split m1 2)))
+
       val () = Harness.section "persistence: old version intact"
       val () = Harness.checkInt "original size unchanged after delete" (12, T.size t)
       val () = Harness.check "original still has key 50" (T.lookup t 50 = SOME 50)

@@ -18,7 +18,7 @@ ready-made `IntTreap` and `StringTreap` instantiations.
 
 ## Status
 
-- 51 assertions, green on MLton and Poly/ML.
+- 64 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-prng` only; deterministic across compilers.
 - Vendors `sml-prng` (Layout B), so the repo builds standalone.
 
@@ -57,7 +57,7 @@ val n  = T.size t                 (* 5 *)
 val v  = T.lookup t 4             (* SOME "d" *)
 val ks = T.keys t                 (* [1,3,4,5,8]  -- always sorted *)
 
-(* split / merge are exact inverses (same fingerprint round-trips). *)
+(* merge undoes split (same fingerprint round-trips). *)
 val (lo, hi) = T.split t 4        (* lo: keys < 4, hi: keys >= 4 *)
 val t'       = T.merge (lo, hi)   (* fingerprint t' = fingerprint t *)
 
@@ -129,10 +129,13 @@ instantiate `TreapFn` yourself for other key types or to draw priorities from
 
 - **Priorities** are 64-bit words pulled from the injected generator, one per
   `insert`; the treap is a **max-heap** on them (a parent's priority is `>=`
-  each child's). The generator state rides inside the treap and advances only
-  on `insert`; `split`, `merge` and `delete` reuse the priorities already
-  stored in the nodes, so they never consume randomness.
-- **Determinism**: the shape is a pure function of (seed, insertion order).
+  each child's). The generator state rides inside the treap and advances on
+  `insert`; `split`, `merge` and `delete` reuse the priorities already stored
+  in the nodes. `split` gives its halves different generator states and `merge`
+  combines the states of both operands, so later inserts draw fresh
+  priorities. Two uses of `empty s` share a state and draw the same ones.
+- **Determinism**: the shape is a pure function of the seed and the sequence of
+  operations.
   There is no ambient randomness, no FFI and no wall-clock; the same seed and
   sequence yield a byte-identical `fingerprint` on every run and both
   compilers. A re-inserted key keeps its priority/position (only the value is
@@ -141,7 +144,8 @@ instantiate `TreapFn` yourself for other key types or to draw priorities from
   with the old one; previous versions remain valid.
 - **`split t k`** puts keys `< k` on the left and keys `>= k` on the right;
   **`merge (l, r)`** requires every key in `l` to be less than every key in
-  `r`. They are exact inverses, so `merge (split t k) = t` structurally.
+  `r`. `merge (split t k)` has the same structure (`fingerprint`) as `t`; its
+  generator state differs, so later inserts may draw other priorities.
 - **`fingerprint`** is a pre-order `"(key:priorityHex left right)"`
   serialisation (leaves are `.`); two treaps share a fingerprint iff they have
   the same shape, keys and priorities. `pretty` draws the tree sideways (root
