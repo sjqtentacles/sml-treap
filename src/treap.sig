@@ -9,8 +9,11 @@
 
    The treap is a key -> value map. Every operation returns a new treap; old
    versions remain valid (persistence). The generator state rides along inside
-   the treap and advances on each `insert`; `split`/`merge`/`delete` reuse the
-   priorities already stored in the nodes, so they never touch the generator.
+   the treap and advances on each `insert`. `split`/`merge`/`delete` reuse the
+   priorities already stored in the nodes; `split` also gives its two halves
+   different generator states, and `merge` combines the states of both operands,
+   so later inserts keep drawing fresh priorities. Two treaps with the same
+   state (e.g. two uses of `empty s`) draw the same priorities.
 
    `TREAP_KEY` is an ordered key with a `toString` for fingerprints/rendering. *)
 

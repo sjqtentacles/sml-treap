@@ -7,7 +7,8 @@
    order) and is byte-identical across compilers.
 
    All node operations are purely functional. `insert` advances the generator;
-   `split`/`merge`/`delete` reuse stored priorities and never touch it. *)
+   `split`/`merge`/`delete` reuse stored priorities. `split` and `merge` also
+   derive new generator states, so that no two halves replay one stream. *)
 
 functor TreapFn (structure Key : TREAP_KEY
                  structure Rng : RANDOM) :> TREAP where type key = Key.t =
@@ -124,11 +125,22 @@ struct
                             left = lr, right = #right nd }) end)
 
   fun split { root, gen } k =
-    let val (l, r) = splitN (root, k)
-    in ({ root = l, gen = gen }, { root = r, gen = gen }) end
+    let
+      val (l, r) = splitN (root, k)
+      (* The halves must not share a state: they would draw equal priorities. *)
+      val (w, gen') = Rng.next gen
+    in ({ root = l, gen = gen' }, { root = r, gen = Rng.seed w }) end
 
-  fun merge ({ root = l, gen }, { root = r, gen = _ }) =
-    { root = mergeN (l, r), gen = gen }
+  (* The result's state depends on both operands', so inserts made into either
+     one are not replayed. The multiplier keeps equal draws from cancelling. *)
+  fun merge ({ root = l, gen = gl }, { root = r, gen = gr }) =
+    let
+      val (wl, _) = Rng.next gl
+      val (wr, _) = Rng.next gr
+    in
+      { root = mergeN (l, r),
+        gen = Rng.seed (W.+ (W.* (wl, 0wx9E3779B97F4A7C15), wr)) }
+    end
 
   (* ---- queries --------------------------------------------------------- *)
   fun lookupN (Leaf, _) = NONE
